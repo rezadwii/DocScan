@@ -18,7 +18,69 @@ export function defaultCorners(width, height, inset = 0.08) {
 let liveTmpCanvas = null;
 let liveTmpCtx = null;
 
-function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.18, maxAreaRatio = 0.94) {
+// Precomputed angle tables for directional Hough line detection
+const H_ANGLES = [];
+const V_ANGLES = [];
+for (let deg = -28; deg <= 28; deg += 2) {
+  const rad = (deg * Math.PI) / 180;
+  H_ANGLES.push({ cos: Math.cos(rad), sin: Math.sin(rad) });
+}
+for (let deg = 62; deg <= 118; deg += 2) {
+  const rad = (deg * Math.PI) / 180;
+  V_ANGLES.push({ cos: Math.cos(rad), sin: Math.sin(rad) });
+}
+
+function findBestLine(points, angles, sw, sh, minSupport) {
+  if (points.length < 6) return null;
+  const maxRho = Math.ceil(Math.hypot(sw, sh));
+  const rhoStep = 2;
+  const numRho = Math.ceil((2 * maxRho) / rhoStep) + 1;
+  const numTheta = angles.length;
+  const acc = new Float32Array(numTheta * numRho);
+
+  for (let i = 0; i < points.length; i++) {
+    const { x, y, w } = points[i];
+    for (let t = 0; t < numTheta; t++) {
+      const rho = x * angles[t].sin + y * angles[t].cos; // normal form: x*sin(a) + y*cos(a) = rho for H, or cos/sin
+      const rIdx = Math.round((rho + maxRho) / rhoStep);
+      if (rIdx >= 0 && rIdx < numRho) {
+        acc[t * numRho + rIdx] += w;
+      }
+    }
+  }
+
+  let bestScore = 0;
+  let bestT = 0;
+  let bestR = 0;
+  for (let t = 0; t < numTheta; t++) {
+    const base = t * numRho;
+    for (let r = 0; r < numRho; r++) {
+      const s = acc[base + r];
+      if (s > bestScore) {
+        bestScore = s;
+        bestT = t;
+        bestR = r;
+      }
+    }
+  }
+
+  if (bestScore < minSupport) return null;
+  const rho = bestR * rhoStep - maxRho;
+  const { cos, sin } = angles[bestT];
+  // Line equation: sin * x + cos * y = rho
+  return { a: sin, b: cos, c: rho, score: bestScore };
+}
+
+function intersectLines(l1, l2) {
+  const det = l1.a * l2.b - l2.a * l1.b;
+  if (Math.abs(det) < 1e-4) return null;
+  return {
+    x: (l1.c * l2.b - l2.c * l1.b) / det,
+    y: (l1.a * l2.c - l2.a * l1.c) / det,
+  };
+}
+
+function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.14, maxAreaRatio = 0.94) {
   const ctx = tmp.getContext('2d', { willReadFrequently: true });
   const { data } = ctx.getImageData(0, 0, sw, sh);
 
@@ -27,7 +89,7 @@ function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.18
     gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
   }
 
-  // 3x3 box blur to suppress text lines & surface texture noise
+  // 3x3 box blur to suppress handwriting & fine surface texture
   const blurred = new Float32Array(sw * sh);
   for (let y = 1; y < sh - 1; y++) {
     for (let x = 1; x < sw - 1; x++) {
@@ -40,69 +102,98 @@ function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.18
     }
   }
 
-  const margin = Math.max(4, Math.round(Math.min(sw, sh) * 0.035));
-  const magArr = new Float32Array(sw * sh);
-  let magSum = 0;
-  let magCount = 0;
-
-  for (let y = margin; y < sh - margin; y++) {
-    for (let x = margin; x < sw - margin; x++) {
-      const idx = y * sw + x;
-      const gx =
-        -blurred[idx - sw - 1] + blurred[idx - sw + 1] +
-        -2 * blurred[idx - 1] + 2 * blurred[idx + 1] +
-        -blurred[idx + sw - 1] + blurred[idx + sw + 1];
-      const gy =
-        -blurred[idx - sw - 1] - 2 * blurred[idx - sw] - blurred[idx - sw + 1] +
-        blurred[idx + sw - 1] + 2 * blurred[idx + sw] + blurred[idx + sw + 1];
-      const mag = Math.abs(gx) + Math.abs(gy);
-      magArr[idx] = mag;
-      magSum += mag;
-      magCount++;
+  // Estimate paper luminance from 75th percentile of center region
+  const cx0 = Math.floor(sw * 0.35);
+  const cx1 = Math.ceil(sw * 0.65);
+  const cy0 = Math.floor(sh * 0.35);
+  const cy1 = Math.ceil(sh * 0.65);
+  const centerSamples = [];
+  for (let y = cy0; y < cy1; y += 2) {
+    for (let x = cx0; x < cx1; x += 2) {
+      centerSamples.push(blurred[y * sw + x]);
     }
   }
+  centerSamples.sort((a, b) => a - b);
+  const paperLum = centerSamples.length
+    ? centerSamples[Math.floor(centerSamples.length * 0.75)]
+    : 180;
 
-  const meanMag = magCount > 0 ? magSum / magCount : 0;
-  const threshold = Math.max(65, meanMag * 2.35);
+  const margin = 5;
+  const stepThresh = 12;
+  const topPts = [];
+  const botPts = [];
+  const leftPts = [];
+  const rightPts = [];
 
-  let minSum = Infinity, maxSum = -Infinity;
-  let minDiff = Infinity, maxDiff = -Infinity;
-  let tl = null, br = null, tr = null, bl = null;
-
+  // Compute directional step-edge responses (ignores thin dark lines like tile grout & handwriting)
   for (let y = margin; y < sh - margin; y++) {
     for (let x = margin; x < sw - margin; x++) {
       const idx = y * sw + x;
-      if (magArr[idx] > threshold) {
-        // Require at least 1 strong neighbor to reject isolated specks
-        const hasNeighbor =
-          magArr[idx - 1] > threshold * 0.8 ||
-          magArr[idx + 1] > threshold * 0.8 ||
-          magArr[idx - sw] > threshold * 0.8 ||
-          magArr[idx + sw] > threshold * 0.8;
-        if (!hasNeighbor) continue;
 
-        const sum = x + y;
-        const diff = x - y;
-        if (sum < minSum) { minSum = sum; tl = { x, y }; }
-        if (sum > maxSum) { maxSum = sum; br = { x, y }; }
-        if (diff > maxDiff) { maxDiff = diff; tr = { x, y }; }
-        if (diff < minDiff) { minDiff = diff; bl = { x, y }; }
+      // Vertical step: above vs below
+      const above = (blurred[(y - 4) * sw + x] + blurred[(y - 3) * sw + x] + blurred[(y - 2) * sw + x]) / 3;
+      const below = (blurred[(y + 2) * sw + x] + blurred[(y + 3) * sw + x] + blurred[(y + 4) * sw + x]) / 3;
+      const diffV = below - above;
+
+      if (diffV > stepThresh && y < sh * 0.72) {
+        const paperBonus = below >= paperLum - 22 ? 3.0 : 0.2;
+        topPts.push({ x, y, w: Math.min(45, diffV) * paperBonus });
+      } else if (-diffV > stepThresh && y > sh * 0.28) {
+        const paperBonus = above >= paperLum - 22 ? 3.0 : 0.2;
+        botPts.push({ x, y, w: Math.min(45, -diffV) * paperBonus });
+      }
+
+      // Horizontal step: left vs right
+      const left = (blurred[idx - 4] + blurred[idx - 3] + blurred[idx - 2]) / 3;
+      const right = (blurred[idx + 2] + blurred[idx + 3] + blurred[idx + 4]) / 3;
+      const diffH = right - left;
+
+      if (diffH > stepThresh && x < sw * 0.72) {
+        const paperBonus = right >= paperLum - 22 ? 3.0 : 0.2;
+        leftPts.push({ x, y, w: Math.min(45, diffH) * paperBonus });
+      } else if (-diffH > stepThresh && x > sw * 0.28) {
+        const paperBonus = left >= paperLum - 22 ? 3.0 : 0.2;
+        rightPts.push({ x, y, w: Math.min(45, -diffH) * paperBonus });
       }
     }
   }
 
+  const minSupportH = sw * 28;
+  const minSupportV = sh * 28;
+
+  const topLine = findBestLine(topPts, H_ANGLES, sw, sh, minSupportH);
+  const botLine = findBestLine(botPts, H_ANGLES, sw, sh, minSupportH);
+  const leftLine = findBestLine(leftPts, V_ANGLES, sw, sh, minSupportV);
+  const rightLine = findBestLine(rightPts, V_ANGLES, sw, sh, minSupportV);
+
+  if (!topLine || !botLine || !leftLine || !rightLine) return null;
+
+  const tl = intersectLines(topLine, leftLine);
+  const tr = intersectLines(topLine, rightLine);
+  const br = intersectLines(botLine, rightLine);
+  const bl = intersectLines(botLine, leftLine);
+
   if (!tl || !tr || !br || !bl) return null;
+
+  const rawPts = [tl, tr, br, bl];
+  for (const p of rawPts) {
+    if (p.x < -sw * 0.1 || p.x > sw * 1.1 || p.y < -sh * 0.1 || p.y > sh * 1.1) {
+      return null;
+    }
+  }
 
   const scaleX = origW / sw;
   const scaleY = origH / sh;
-  const pts = [
-    { x: Math.round(tl.x * scaleX), y: Math.round(tl.y * scaleY) },
-    { x: Math.round(tr.x * scaleX), y: Math.round(tr.y * scaleY) },
-    { x: Math.round(br.x * scaleX), y: Math.round(br.y * scaleY) },
-    { x: Math.round(bl.x * scaleX), y: Math.round(bl.y * scaleY) },
-  ];
+  const pts = rawPts.map((p) => ({
+    x: Math.max(0, Math.min(origW, Math.round(p.x * scaleX))),
+    y: Math.max(0, Math.min(origH, Math.round(p.y * scaleY))),
+  }));
 
-  // Convexity check: all 4 cross products must share the same sign
+  // Ordering sanity check
+  if (pts[0].x >= pts[1].x - 10 || pts[3].x >= pts[2].x - 10) return null;
+  if (pts[0].y >= pts[3].y - 10 || pts[1].y >= pts[2].y - 10) return null;
+
+  // Convexity check
   let sign = 0;
   for (let i = 0; i < 4; i++) {
     const a = pts[i];
