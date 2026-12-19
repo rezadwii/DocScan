@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="dark light" />
+  <title>DocScan — Smart Document Scanner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn hidden" id="btn-back" aria-label="Kembali" title="Kembali">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="brand" id="brand-logo">
+          <span class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <path d="M7 12h10"/>
+            </svg>
+          </span>
+          <span class="brand-name">DocScan</span>
+        </div>
+        <h1 class="topbar-title hidden" id="topbar-title"></h1>
+      </div>
+
+      <div class="topbar-actions" id="topbar-actions">
+        <div class="search-box" id="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" id="search-input" placeholder="Cari dokumen..." aria-label="Cari dokumen" />
+        </div>
+        <button class="icon-btn" id="btn-theme" aria-label="Ganti tema" title="Ganti Tema">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: Library / Home -->
+    <main class="view active" id="view-library">
+      <section class="library-hero">
+        <div class="hero-text">
+          <h2>Dokumen Anda</h2>
+          <p id="doc-count-label">0 dokumen tersimpan secara lokal</p>
+        </div>
+        <div class="hero-actions">
+          <label class="btn btn-secondary" for="file-upload-input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Impor Foto</span>
+          </label>
+          <input type="file" id="file-upload-input" accept="image/*" multiple hidden />
+          <button class="btn btn-primary" id="btn-open-camera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+            <span>Scan Baru</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Dropzone Hint -->
+      <div class="dropzone-banner" id="dropzone">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+        <span>Seret &amp; lepas foto dokumen ke sini, atau klik <strong>Scan Baru</strong> untuk membuka kamera</span>
+      </div>
+
+      <!-- Document Grid -->
+      <div class="doc-grid" id="doc-grid"></div>
+
+      <!-- Empty State -->
+      <div class="empty-state hidden" id="empty-state">
+        <div class="empty-illustration">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="14" y="8" width="36" height="48" rx="4" />
+            <line x1="22" y1="22" x2="42" y2="22" />
+            <line x1="22" y1="30" x2="42" y2="30" />
+            <line x1="22" y1="38" x2="34" y2="38" />
+            <path d="M8 20v-6a4 4 0 0 1 4-4h6M46 10h6a4 4 0 0 1 4 4v6M56 44v6a4 4 0 0 1-4 4h-6M18 54h-6a4 4 0 0 1-4-4v-6" stroke-width="2.2"/>
+          </svg>
+        </div>
+        <h3>Belum ada dokumen</h3>
+        <p>Mulai scan struk, KTP, catatan, atau kontrak dengan kamera Anda. Semua proses berjalan privat di browser.</p>
+        <button class="btn btn-primary" id="btn-empty-scan">Mulai Scan Pertama</button>
+      </div>
+    </main>
+
+    <!-- VIEW 2: Camera Viewfinder -->
+    <section class="view view-fullscreen hidden" id="view-camera">
+      <div class="camera-stage">
+        <video id="camera-video" autoplay playsinline muted></video>
+        <canvas id="camera-overlay-canvas" class="camera-guide-overlay"></canvas>
+
+        <!-- Grid Lines -->
+        <div class="camera-grid hidden" id="camera-grid">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <!-- Top Controls -->
+        <div class="camera-top-bar">
+          <button class="glass-btn" id="btn-cam-close" aria-label="Tutup Kamera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+          <div class="camera-status-pill" id="camera-status-pill">Posisikan dokumen di dalam bingkai</div>
+          <div class="camera-top-right">
+            <button class="glass-btn" id="btn-cam-grid" aria-label="Toggle Grid" title="Grid Panduan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+            </button>
+            <button class="glass-btn hidden" id="btn-cam-torch" aria-label="Lampu Kilat" title="Flash">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Error Fallback -->
+        <div class="camera-fallback hidden" id="camera-fallback">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m2 2 20 20"/><path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16"/><path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5"/></svg>
+          <h3>Kamera tidak dapat diakses</h3>
+          <p id="camera-error-msg">Pastikan izin kamera diberikan atau gunakan impor foto dari galeri.</p>
+          <label class="btn btn-primary" for="file-upload-cam">Pilih Foto dari Perangkat</label>
+          <input type="file" id="file-upload-cam" accept="image/*" hidden />
+        </div>
+
+        <!-- Bottom Controls -->
+        <div class="camera-bottom-bar">
+          <label class="glass-btn" for="file-upload-cam-bar" title="Impor dari Galeri">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          </label>
+          <input type="file" id="file-upload-cam-bar" accept="image/*" hidden />
+
+          <button class="shutter-btn" id="btn-shutter" aria-label="Ambil Foto">
+            <span class="shutter-inner"></span>
+          </button>
+
+          <button class="glass-btn" id="btn-cam-switch" aria-label="Ganti Kamera" title="Putar Kamera">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: 4-Corner Perspective Crop -->
+    <section class="view view-editor hidden" id="view-crop">
+      <div class="editor-workspace" id="crop-workspace">
+        <canvas id="crop-canvas"></canvas>
+        <!-- Magnifier Loupe -->
+        <div class="loupe hidden" id="crop-loupe">
+          <canvas id="loupe-canvas" width="120" height="120"></canvas>
+          <div class="loupe-crosshair"></div>
+        </div>
+      </div>
+      <div class="editor-toolbar">
+        <div class="toolbar-hint">Geser 4 titik sudut ke tepi dokumen</div>
+        <div class="toolbar-buttons">
+          <button class="btn btn-ghost" id="btn-crop-reset">Reset Penuh</button>
+          <button class="btn btn-ghost" id="btn-crop-rotate">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Putar 90°</span>
+          </button>
+          <button class="btn btn-primary" id="btn-crop-next">
+            <span>Lanjut</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: Filter & Enhancement -->
+    <section class="view view-editor hidden" id="view-filter">
+      <div class="editor-workspace">
+        <canvas id="filter-canvas"></canvas>
+      </div>
+      <div class="filter-panel">
+        <div class="filter-presets" role="radiogroup" aria-label="Filter Dokumen">
+          <button class="filter-chip" data-filter="original">
+            <span class="chip-dot dot-original"></span>
+            <span>Asli</span>
+          </button>
+          <button class="filter-chip active" data-filter="magic">
+            <span class="chip-dot dot-magic"></span>
+            <span>Magic Color</span>
+          </button>
+          <button class="filter-chip" data-filter="bw">
+            <span class="chip-dot dot-bw"></span>
+            <span>Hitam Putih</span>
+          </button>
+          <button class="filter-chip" data-filter="grayscale">
+            <span class="chip-dot dot-gray"></span>
+            <span>Grayscale</span>
+          </button>
+        </div>
+
+        <div class="filter-sliders">
+          <label class="slider-control">
+            <span>Kecerahan</span>
+            <input type="range" id="slider-brightness" min="-50" max="50" value="0" />
+            <span class="slider-val" id="val-brightness">0</span>
+          </label>
+          <label class="slider-control">
+            <span>Kontras</span>
+            <input type="range" id="slider-contrast" min="-40" max="60" value="10" />
+            <span class="slider-val" id="val-contrast">10</span>
+          </label>
+        </div>
+
+        <div class="toolbar-buttons">
+          <button class="btn btn-ghost" id="btn-filter-back">Atur Ulang Crop</button>
+          <button class="btn btn-primary" id="btn-filter-save">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Simpan Halaman</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: Document Detail (Multi-page) -->
+    <section class="view hidden" id="view-detail">
+      <div class="detail-header-bar">
+        <div class="detail-title-group">
+          <h2 id="detail-doc-title">Dokumen Tanpa Judul</h2>
+          <button class="icon-btn-sm" id="btn-rename-doc" title="Ubah Nama">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+        </div>
+        <div class="detail-actions">
+          <button class="btn btn-secondary" id="btn-add-page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Tambah Halaman</span>
+          </button>
+          <button class="btn btn-primary" id="btn-export-pdf">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Ekspor PDF</span>
+          </button>
+          <button class="icon-btn danger" id="btn-delete-doc" title="Hapus Dokumen" aria-label="Hapus Dokumen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="pages-grid" id="pages-grid"></div>
+    </section>
+  </div>
+
+  <!-- Native Modal Dialog for Rename / Confirm -->
+  <dialog class="modal" id="app-dialog">
+    <form method="dialog" class="modal-card" id="dialog-form">
+      <h3 id="dialog-title">Judul</h3>
+      <p id="dialog-message" class="hidden"></p>
+      <input type="text" id="dialog-input" class="modal-input hidden" autocomplete="off" />
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="dialog-cancel">Batal</button>
+        <button type="submit" class="btn btn-primary" id="dialog-confirm">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
