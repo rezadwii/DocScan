@@ -1001,6 +1001,54 @@ document.addEventListener('pointerdown', (e) => {
   ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
 });
 
+// In-App Update Checker (GitHub Releases: rezadwii/DocScan)
+function isNewerVersion(remote, current) {
+  const parse = (v) => String(v).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const r = parse(remote);
+  const c = parse(current);
+  const len = Math.max(r.length, c.length);
+  for (let i = 0; i < len; i++) {
+    const rv = r[i] || 0;
+    const cv = c[i] || 0;
+    if (rv > cv) return true;
+    if (rv < cv) return false;
+  }
+  return false;
+}
+
+async function checkForAppUpdate() {
+  if (!window.AndroidBridge || typeof window.AndroidBridge.getAppVersion !== 'function') return;
+  try {
+    const currentVersion = window.AndroidBridge.getAppVersion();
+    const res = await fetch('https://api.github.com/repos/rezadwii/DocScan/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return;
+    const release = await res.json();
+    const latestTag = release.tag_name || '';
+    if (!latestTag || !isNewerVersion(latestTag, currentVersion)) return;
+
+    const apkAsset = Array.isArray(release.assets)
+      ? release.assets.find((a) => a.name && a.name.toLowerCase().endsWith('.apk'))
+      : null;
+    const downloadUrl = apkAsset?.browser_download_url || release.html_url;
+    if (!downloadUrl) return;
+
+    const confirmUpdate = await openModal({
+      title: `Update Tersedia (${latestTag})`,
+      message: `Versi baru DocScan (${latestTag}) sudah tersedia (saat ini v${currentVersion}). Unduh sekarang untuk mendapatkan fitur dan perbaikan terbaru.`,
+      confirmText: 'Unduh Update',
+    });
+    if (confirmUpdate) {
+      window.AndroidBridge.openExternalUrl(downloadUrl);
+    }
+  } catch {
+    // Abaikan diam-diam jika sedang offline
+  }
+}
+
 // Init
 initTheme();
 loadLibrary();
+checkForAppUpdate();
