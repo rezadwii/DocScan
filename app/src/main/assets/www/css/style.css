@@ -92,18 +92,25 @@ html, body {
 }
 
 .brand-icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--emerald));
-  color: #fff;
+  overflow: hidden;
   display: grid;
   place-items: center;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.brand-icon svg {
-  width: 19px;
-  height: 19px;
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand:active .brand-icon {
+  transform: scale(0.9) rotate(-4deg);
 }
 
 .topbar-title {
@@ -152,6 +159,8 @@ html, body {
 
 /* Buttons */
 .btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -162,13 +171,23 @@ html, body {
   font-weight: 600;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.2s, border-color 0.2s, opacity 0.2s;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
   text-decoration: none;
   white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.93);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
 }
 
 .btn svg {
@@ -206,6 +225,8 @@ html, body {
 }
 
 .icon-btn, .icon-btn-sm {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   border: 1px solid var(--border);
@@ -213,7 +234,16 @@ html, body {
   color: var(--text);
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, color 0.2s, border-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icon-btn:active, .icon-btn-sm:active {
+  transform: scale(0.88);
+}
+
+.icon-btn.theme-spin svg {
+  animation: theme-spin-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .icon-btn {
@@ -487,14 +517,104 @@ html, body {
 }
 
 .camera-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.58);
   backdrop-filter: blur(10px);
   color: #fff;
   font-size: 0.8rem;
   font-weight: 500;
   border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: border-color 0.25s, background-color 0.25s, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.camera-status-pill.detected {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(0, 212, 170, 0.65);
+  color: #d1fae5;
+  transform: scale(1.03);
+}
+
+.camera-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.camera-flash.flash {
+  animation: camera-flash-anim 0.3s ease-out forwards;
+}
+
+.camera-mode-bar {
+  position: absolute;
+  bottom: 118px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.scan-mode-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  pointer-events: auto;
+}
+
+.scan-mode-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 0;
+}
+
+.scan-mode-switch.is-batch .scan-mode-indicator {
+  transform: translateX(100%);
+}
+
+.scan-mode-btn {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.scan-mode-btn.active {
+  color: #0f172a;
+}
+
+.scan-mode-btn:active {
+  transform: scale(0.94);
 }
 
 .camera-bottom-bar {
@@ -502,14 +622,80 @@ html, body {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 24px 32px 34px;
+  padding: 20px 28px 30px;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.78), transparent);
+  justify-content: space-between;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.84), transparent);
+  z-index: 6;
+}
+
+.cam-bar-slot {
+  width: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.batch-thumb-btn {
+  position: relative;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: #fff;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.batch-thumb-btn:active {
+  transform: scale(0.9);
+}
+
+.batch-thumb-btn img {
+  width: 44px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid #00d4aa;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+.batch-count-badge {
+  position: absolute;
+  top: -6px;
+  right: -2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #00d4aa;
+  color: #06281e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.batch-count-badge.badge-pop {
+  animation: badge-pop-anim 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.batch-done-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #00d4aa;
 }
 
 .glass-btn {
+  position: relative;
+  overflow: hidden;
   width: 46px;
   height: 46px;
   border-radius: 999px;
@@ -520,11 +706,16 @@ html, body {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background-color 0.2s, transform 0.12s;
+  transition: background-color 0.2s, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .glass-btn:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+.glass-btn:active {
+  transform: scale(0.86);
 }
 
 .glass-btn.active {
@@ -547,11 +738,16 @@ html, body {
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: transform 0.12s ease;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shutter-btn:hover {
+  transform: scale(1.05);
 }
 
 .shutter-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.86);
 }
 
 .shutter-inner {
@@ -559,6 +755,12 @@ html, body {
   height: 100%;
   border-radius: 999px;
   background: #fff;
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s;
+}
+
+.shutter-btn:active .shutter-inner {
+  transform: scale(0.85);
+  background: #00d4aa;
 }
 
 .camera-fallback {
@@ -683,6 +885,8 @@ html, body {
 }
 
 .filter-chip {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -694,7 +898,12 @@ html, body {
   font-size: 0.83rem;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s, background-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.filter-chip:active {
+  transform: scale(0.92);
 }
 
 .filter-chip.active {
@@ -909,5 +1118,80 @@ dialog.modal::backdrop {
   }
   .toolbar-buttons {
     flex-wrap: wrap;
+  }
+}
+
+/* Interactive Button Ripple & Motion Keyframes */
+.btn-ripple {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  transform: scale(0);
+  pointer-events: none;
+  animation: ripple-burst 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.view-enter {
+  animation: view-fade-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+dialog.modal[open] {
+  animation: modal-pop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.doc-card:active {
+  transform: scale(0.97);
+}
+
+@keyframes ripple-burst {
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+@keyframes theme-spin-pop {
+  0% { transform: rotate(0deg) scale(0.8); }
+  60% { transform: rotate(200deg) scale(1.15); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+
+@keyframes view-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes camera-flash-anim {
+  0% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+@keyframes badge-pop-anim {
+  0% { transform: scale(0.5); }
+  65% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

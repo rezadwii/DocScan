@@ -2,6 +2,7 @@ import { getAllDocuments, getDocument, saveDocument, deleteDocument } from './st
 import { CameraController, loadImageFileToCanvas } from './camera.js';
 import {
   detectDocumentCorners,
+  detectLiveDocumentCorners,
   defaultCorners,
   warpPerspective,
   applyDocumentFilter,
@@ -23,6 +24,8 @@ const state = {
     contrast: 10,
   },
   searchQuery: '',
+  scanMode: 'single',    // 'single' | 'batch'
+  batchPages: [],        // [{ canvas, corners }]
 };
 
 const $ = (id) => document.getElementById(id);
@@ -52,6 +55,9 @@ const els = {
   btnEmptyScan: $('btn-empty-scan'),
 
   cameraVideo: $('camera-video'),
+  cameraOverlayCanvas: $('camera-overlay-canvas'),
+  cameraFlash: $('camera-flash'),
+  cameraStatusPill: $('camera-status-pill'),
   cameraGrid: $('camera-grid'),
   cameraFallback: $('camera-fallback'),
   cameraErrorMsg: $('camera-error-msg'),
@@ -59,7 +65,13 @@ const els = {
   btnCamGrid: $('btn-cam-grid'),
   btnCamTorch: $('btn-cam-torch'),
   btnCamSwitch: $('btn-cam-switch'),
+  btnCamGallery: $('btn-cam-gallery'),
   btnShutter: $('btn-shutter'),
+  btnBatchDone: $('btn-batch-done'),
+  batchThumbImg: $('batch-thumb-img'),
+  batchCountBadge: $('batch-count-badge'),
+  scanModeSwitch: $('scan-mode-switch'),
+  scanModeIndicator: $('scan-mode-indicator'),
   fileUploadCam: $('file-upload-cam'),
   fileUploadCamBar: $('file-upload-cam-bar'),
 
@@ -108,11 +120,18 @@ function showToast(msg) {
 
 function setView(name, title = '') {
   if (state.view === 'camera' && name !== 'camera') {
+    stopLiveDetection();
     camera.stop();
   }
   state.view = name;
   Object.entries(els.views).forEach(([key, el]) => {
-    el.classList.toggle('hidden', key !== name);
+    const isActive = key === name;
+    el.classList.toggle('hidden', !isActive);
+    if (isActive) {
+      el.classList.remove('view-enter');
+      void el.offsetWidth;
+      el.classList.add('view-enter');
+    }
   });
 
   const isLibrary = name === 'library';
@@ -134,6 +153,9 @@ els.btnTheme.addEventListener('click', () => {
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('docscan-theme', next);
+  els.btnTheme.classList.remove('theme-spin');
+  void els.btnTheme.offsetWidth;
+  els.btnTheme.classList.add('theme-spin');
 });
 
 // Library
@@ -207,14 +229,203 @@ els.searchInput.addEventListener('input', (e) => {
   renderLibrary();
 });
 
+// Live Document Detection Overlay
+let liveRafId = null;
+let lastDetectTime = 0;
+let liveCorners = null;
+let liveConfidence = 0;
+
+function mapVideoPointToOverlay(pt, vw, vh, cw, ch) {
+  const scale = Math.max(cw / vw, ch / vh);
+  const offsetX = (cw - vw * scale) / 2;
+  const offsetY = (ch - vh * scale) / 2;
+  return {
+    x: pt.x * scale + offsetX,
+    y: pt.y * scale + offsetY,
+  };
+}
+
+function drawCornerBrackets(ctx, cx, cy, w, h, len, dpr) {
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(cx, cy + len); ctx.lineTo(cx, cy); ctx.lineTo(cx + len, cy);
+  // Top-right
+  ctx.moveTo(cx + w - len, cy); ctx.lineTo(cx + w, cy); ctx.lineTo(cx + w, cy + len);
+  // Bottom-right
+  ctx.moveTo(cx + w, cy + h - len); ctx.lineTo(cx + w, cy + h); ctx.lineTo(cx + w - len, cy + h);
+  // Bottom-left
+  ctx.moveTo(cx + len, cy + h); ctx.lineTo(cx, cy + h); ctx.lineTo(cx, cy + h - len);
+  ctx.stroke();
+}
+
+function startLiveDetection() {
+  stopLiveDetection();
+  liveCorners = null;
+  liveConfidence = 0;
+  lastDetectTime = 0;
+
+  const loop = (now) => {
+    if (state.view !== 'camera') return;
+    const video = els.cameraVideo;
+    const canvas = els.cameraOverlayCanvas;
+
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(canvas.clientWidth * dpr);
+      const targetH = Math.round(canvas.clientHeight * dpr);
+      if (targetW > 0 && targetH > 0 && (canvas.width !== targetW || canvas.height !== targetH)) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      // Run edge detection every ~85ms
+      if (now - lastDetectTime > 85) {
+        lastDetectTime = now;
+        const detected = detectLiveDocumentCorners(video);
+        if (detected) {
+          if (!liveCorners) {
+            liveCorners = detected.map((p) => ({ ...p }));
+          } else {
+            for (let i = 0; i < 4; i++) {
+              liveCorners[i].x += (detected[i].x - liveCorners[i].x) * 0.34;
+              liveCorners[i].y += (detected[i].y - liveCorners[i].y) * 0.34;
+            }
+          }
+          liveConfidence = Math.min(1, liveConfidence + 0.28);
+        } else {
+          liveConfidence = Math.max(0, liveConfidence - 0.14);
+          if (liveConfidence === 0) liveCorners = null;
+        }
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (liveCorners && liveConfidence > 0.05) {
+        const mapped = liveCorners.map((pt) =>
+          mapVideoPointToOverlay(pt, video.videoWidth, video.videoHeight, canvas.width, canvas.height)
+        );
+
+        // Translucent fill + glowing CamScanner-style teal quad
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(mapped[0].x, mapped[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(mapped[i].x, mapped[i].y);
+        ctx.closePath();
+
+        ctx.fillStyle = `rgba(16, 185, 129, ${(0.14 * liveConfidence).toFixed(3)})`;
+        ctx.fill();
+
+        ctx.shadowColor = 'rgba(0, 212, 170, 0.75)';
+        ctx.shadowBlur = 10 * dpr;
+        ctx.strokeStyle = `rgba(0, 212, 170, ${(0.95 * liveConfidence).toFixed(3)})`;
+        ctx.lineWidth = 3 * dpr;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Corner anchor dots
+        ctx.shadowBlur = 0;
+        const dotR = 5.5 * dpr;
+        for (const p of mapped) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(0, 212, 170, ${liveConfidence.toFixed(3)})`;
+          ctx.fill();
+          ctx.lineWidth = 2 * dpr;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${liveConfidence.toFixed(3)})`;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        els.cameraStatusPill.textContent = 'Dokumen terdeteksi — Siap scan';
+        els.cameraStatusPill.classList.add('detected');
+      } else {
+        // Subtle idle guide brackets
+        ctx.save();
+        const padX = canvas.width * 0.14;
+        const padY = canvas.height * 0.18;
+        const gw = canvas.width - padX * 2;
+        const gh = canvas.height - padY * 2;
+        const pulse = 0.32 + 0.16 * Math.sin(now * 0.004);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${pulse.toFixed(3)})`;
+        ctx.lineWidth = 2 * dpr;
+        ctx.lineCap = 'round';
+        drawCornerBrackets(ctx, padX, padY, gw, gh, 26 * dpr, dpr);
+        ctx.restore();
+
+        els.cameraStatusPill.textContent = state.scanMode === 'batch' && state.batchPages.length > 0
+          ? `${state.batchPages.length} halaman tersimpan — Lanjut scan`
+          : 'Posisikan dokumen di dalam bingkai';
+        els.cameraStatusPill.classList.remove('detected');
+      }
+    }
+
+    liveRafId = requestAnimationFrame(loop);
+  };
+
+  liveRafId = requestAnimationFrame(loop);
+}
+
+function stopLiveDetection() {
+  if (liveRafId !== null) {
+    cancelAnimationFrame(liveRafId);
+    liveRafId = null;
+  }
+  const canvas = els.cameraOverlayCanvas;
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function triggerCameraFlash() {
+  els.cameraFlash.classList.remove('flash');
+  void els.cameraFlash.offsetWidth;
+  els.cameraFlash.classList.add('flash');
+}
+
+function setScanMode(mode) {
+  state.scanMode = mode;
+  document.querySelectorAll('.scan-mode-btn').forEach((btn) => {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+  els.scanModeSwitch.classList.toggle('is-batch', mode === 'batch');
+  updateBatchUI();
+}
+
+function updateBatchUI() {
+  const count = state.batchPages.length;
+  const showBatchDone = state.scanMode === 'batch' && count > 0;
+  els.btnBatchDone.classList.toggle('hidden', !showBatchDone);
+  els.btnCamGallery.classList.toggle('hidden', showBatchDone);
+  if (showBatchDone) {
+    els.batchCountBadge.textContent = String(count);
+    els.batchThumbImg.src = state.batchPages[count - 1].thumbUrl;
+    els.batchCountBadge.classList.remove('badge-pop');
+    void els.batchCountBadge.offsetWidth;
+    els.batchCountBadge.classList.add('badge-pop');
+  }
+}
+
+document.querySelectorAll('.scan-mode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setScanMode(btn.dataset.mode);
+  });
+});
+
 // Camera Flow
 async function openCameraView() {
+  state.batchPages = [];
+  setScanMode(state.scanMode);
   setView('camera');
   els.cameraFallback.classList.add('hidden');
   try {
     const hasTorch = await camera.start();
     els.btnCamTorch.classList.toggle('hidden', !hasTorch);
     els.btnCamTorch.classList.remove('active');
+    startLiveDetection();
   } catch (err) {
     els.cameraErrorMsg.textContent = err.message || 'Izin kamera ditolak atau tidak tersedia.';
     els.cameraFallback.classList.remove('hidden');
@@ -265,7 +476,72 @@ els.btnCamSwitch.addEventListener('click', async () => {
 els.btnShutter.addEventListener('click', () => {
   const frame = camera.captureFrame();
   if (!frame) return;
-  startCropFlow(frame);
+
+  triggerCameraFlash();
+  const capturedCorners = (liveCorners && liveConfidence > 0.35)
+    ? liveCorners.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))
+    : null;
+
+  if (state.scanMode === 'batch') {
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 96;
+    thumbCanvas.height = 128;
+    thumbCanvas.getContext('2d').drawImage(frame, 0, 0, 96, 128);
+    state.batchPages.push({
+      canvas: frame,
+      corners: capturedCorners || detectDocumentCorners(frame),
+      thumbUrl: thumbCanvas.toDataURL('image/jpeg', 0.7),
+    });
+    updateBatchUI();
+    showToast(`Halaman ${state.batchPages.length} ditambahkan`);
+    return;
+  }
+
+  startCropFlow(frame, capturedCorners);
+});
+
+els.btnBatchDone.addEventListener('click', async () => {
+  if (!state.batchPages.length) return;
+  const total = state.batchPages.length;
+  showToast(`Memproses ${total} halaman...`);
+
+  const now = Date.now();
+  const newPages = [];
+  const tempFilterCanvas = document.createElement('canvas');
+
+  for (let i = 0; i < total; i++) {
+    const item = state.batchPages[i];
+    const warped = warpPerspective(item.canvas, item.corners);
+    applyDocumentFilter(warped, tempFilterCanvas, { preset: 'magic', brightness: 0, contrast: 10 });
+    newPages.push({
+      id: `pg_${now}_${i}`,
+      dataUrl: tempFilterCanvas.toDataURL('image/jpeg', 0.9),
+    });
+  }
+
+  let doc;
+  if (state.activeDocId) {
+    doc = await getDocument(state.activeDocId);
+  }
+  if (!doc) {
+    const num = state.documents.length + 1;
+    doc = {
+      id: `doc_${now}`,
+      title: `Scan Dokumen ${num}`,
+      createdAt: now,
+      updatedAt: now,
+      pages: newPages,
+    };
+  } else {
+    doc.pages.push(...newPages);
+    doc.updatedAt = now;
+  }
+
+  await saveDocument(doc);
+  state.documents = await getAllDocuments();
+  state.batchPages = [];
+  showToast(`${total} halaman berhasil disimpan`);
+  openDocumentDetail(doc.id);
 });
 
 // File Upload & Drag-Drop
@@ -308,9 +584,9 @@ els.dropzone.addEventListener('drop', (e) => {
 });
 
 // Crop & Perspective Flow
-function startCropFlow(rawCanvas) {
+function startCropFlow(rawCanvas, presetCorners = null) {
   state.rawCanvas = rawCanvas;
-  state.corners = detectDocumentCorners(rawCanvas);
+  state.corners = presetCorners || detectDocumentCorners(rawCanvas);
   setView('crop', 'Sesuaikan Sudut');
   renderCropCanvas();
 }
@@ -706,6 +982,23 @@ els.btnBack.addEventListener('click', () => {
     setView('library');
     renderLibrary();
   }
+});
+
+// Interactive Ripple & Tactile Button Animations
+document.addEventListener('pointerdown', (e) => {
+  const target = e.target.closest('.btn, .icon-btn, .icon-btn-sm, .glass-btn, .filter-chip, .scan-mode-btn, .batch-thumb-btn');
+  if (!target) return;
+
+  const rect = target.getBoundingClientRect();
+  const size = Math.max(rect.width, rect.height) * 1.4;
+  const ripple = document.createElement('span');
+  ripple.className = 'btn-ripple';
+  ripple.style.width = `${size}px`;
+  ripple.style.height = `${size}px`;
+  ripple.style.left = `${e.clientX - rect.left - size / 2}px`;
+  ripple.style.top = `${e.clientY - rect.top - size / 2}px`;
+  target.appendChild(ripple);
+  ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
 });
 
 // Init

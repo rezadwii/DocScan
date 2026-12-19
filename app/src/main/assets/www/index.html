@@ -17,13 +17,7 @@
         </button>
         <div class="brand" id="brand-logo">
           <span class="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
-              <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
-              <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
-              <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
-              <path d="M7 12h10"/>
-            </svg>
+            <img src="img/logo.png" alt="DocScan Logo" class="brand-logo-img" />
           </span>
           <span class="brand-name">DocScan</span>
         </div>
@@ -93,6 +87,7 @@
       <div class="camera-stage">
         <video id="camera-video" autoplay playsinline muted></video>
         <canvas id="camera-overlay-canvas" class="camera-guide-overlay"></canvas>
+        <div class="camera-flash" id="camera-flash"></div>
 
         <!-- Grid Lines -->
         <div class="camera-grid hidden" id="camera-grid">
@@ -124,20 +119,38 @@
           <input type="file" id="file-upload-cam" accept="image/*" hidden />
         </div>
 
+        <!-- Scan Mode Toggle: Satu Halaman / Beberapa Halaman -->
+        <div class="camera-mode-bar">
+          <div class="scan-mode-switch" id="scan-mode-switch" role="radiogroup" aria-label="Mode Scan">
+            <div class="scan-mode-indicator" id="scan-mode-indicator"></div>
+            <button type="button" class="scan-mode-btn active" data-mode="single" role="radio" aria-checked="true">Satu Halaman</button>
+            <button type="button" class="scan-mode-btn" data-mode="batch" role="radio" aria-checked="false">Beberapa Halaman</button>
+          </div>
+        </div>
+
         <!-- Bottom Controls -->
         <div class="camera-bottom-bar">
-          <label class="glass-btn" for="file-upload-cam-bar" title="Impor dari Galeri">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-          </label>
-          <input type="file" id="file-upload-cam-bar" accept="image/*" hidden />
+          <div class="cam-bar-slot">
+            <label class="glass-btn" id="btn-cam-gallery" for="file-upload-cam-bar" title="Impor dari Galeri">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            </label>
+            <input type="file" id="file-upload-cam-bar" accept="image/*" hidden />
+            <button type="button" class="batch-thumb-btn hidden" id="btn-batch-done" aria-label="Selesai Scan Beberapa Halaman">
+              <img id="batch-thumb-img" src="" alt="Preview halaman terakhir" />
+              <span class="batch-count-badge" id="batch-count-badge">0</span>
+              <span class="batch-done-label">Selesai</span>
+            </button>
+          </div>
 
           <button class="shutter-btn" id="btn-shutter" aria-label="Ambil Foto">
             <span class="shutter-inner"></span>
           </button>
 
-          <button class="glass-btn" id="btn-cam-switch" aria-label="Ganti Kamera" title="Putar Kamera">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-          </button>
+          <div class="cam-bar-slot">
+            <button class="glass-btn" id="btn-cam-switch" aria-label="Ganti Kamera" title="Putar Kamera">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+          </div>
         </div>
       </div>
     </section>
