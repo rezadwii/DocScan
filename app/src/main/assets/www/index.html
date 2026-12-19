@@ -29,9 +29,9 @@
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input type="search" id="search-input" placeholder="Cari dokumen..." aria-label="Cari dokumen" />
         </div>
-        <button class="icon-btn" id="btn-theme" aria-label="Ganti tema" title="Ganti Tema">
+        <button class="icon-btn theme-toggle-btn" id="btn-theme" aria-label="Ganti tema" title="Ganti Tema">
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          <svg class="icon-moon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
       </div>
     </header>
@@ -272,6 +272,27 @@
 
   <!-- Toast Notification -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Celestial Theme Transition Overlay (Sunrise / Sunset / Moonrise / Moonset) -->
+  <div class="celestial-overlay" id="celestial-overlay" aria-hidden="true">
+    <div class="celestial-stage">
+      <div class="celestial-body celestial-sun">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="4.5"/>
+          <path d="M12 2v2.2m0 15.6V22M4.93 4.93l1.55 1.55m11.04 11.04 1.55 1.55M2 12h2.2m15.6 0H22M6.34 17.66l-1.55 1.55M19.07 4.93l-1.55 1.55"/>
+        </svg>
+      </div>
+      <div class="celestial-body celestial-moon">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </div>
+      <div class="celestial-horizon"></div>
+    </div>
+  </div>
+
+  <!-- Bottom-right Developer Credit -->
+  <footer class="app-credit" id="app-credit">Developed by <strong>rezadwii</strong></footer>
 
   <script type="module" src="js/app.js"></script>
 </body>

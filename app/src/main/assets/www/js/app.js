@@ -106,6 +106,8 @@ const els = {
   dialogCancel: $('dialog-cancel'),
   dialogConfirm: $('dialog-confirm'),
   toast: $('toast'),
+  celestialOverlay: $('celestial-overlay'),
+  appCredit: $('app-credit'),
 };
 
 const camera = new CameraController(els.cameraVideo);
@@ -140,6 +142,9 @@ function setView(name, title = '') {
   els.btnBack.classList.toggle('hidden', isLibrary || name === 'camera');
   els.topbarTitle.classList.toggle('hidden', isLibrary);
   els.topbarTitle.textContent = title;
+  if (els.appCredit) {
+    els.appCredit.classList.toggle('hidden', name === 'camera');
+  }
 }
 
 // Theme
@@ -148,14 +153,24 @@ function initTheme() {
   document.documentElement.setAttribute('data-theme', saved);
 }
 
+let celestialTimer = null;
+
 els.btnTheme.addEventListener('click', () => {
   const cur = document.documentElement.getAttribute('data-theme');
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('docscan-theme', next);
-  els.btnTheme.classList.remove('theme-spin');
-  void els.btnTheme.offsetWidth;
-  els.btnTheme.classList.add('theme-spin');
+
+  const overlay = els.celestialOverlay;
+  if (overlay) {
+    overlay.classList.remove('active', 'to-light', 'to-dark');
+    void overlay.offsetWidth;
+    overlay.classList.add('active', next === 'light' ? 'to-light' : 'to-dark');
+    clearTimeout(celestialTimer);
+    celestialTimer = setTimeout(() => {
+      overlay.classList.remove('active', 'to-light', 'to-dark');
+    }, 920);
+  }
 });
 
 // Library

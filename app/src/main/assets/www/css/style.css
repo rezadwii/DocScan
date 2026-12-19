@@ -48,6 +48,7 @@ html, body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  transition: background-color 0.45s ease, color 0.35s ease;
 }
 
 .hidden {
@@ -277,10 +278,38 @@ html, body {
   border-color: rgba(239, 68, 68, 0.35);
 }
 
-[data-theme="dark"] .icon-moon { display: none; }
-[data-theme="dark"] .icon-sun { display: block; }
-[data-theme="light"] .icon-moon { display: block; }
-[data-theme="light"] .icon-sun { display: none; }
+.theme-toggle-btn {
+  position: relative;
+}
+
+.theme-toggle-btn svg {
+  position: absolute;
+  transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease, color 0.35s ease;
+}
+
+[data-theme="dark"] .icon-sun {
+  opacity: 1;
+  transform: translateY(0) rotate(0deg) scale(1);
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .icon-moon {
+  opacity: 0;
+  transform: translateY(20px) rotate(-35deg) scale(0.5);
+  pointer-events: none;
+}
+
+[data-theme="light"] .icon-sun {
+  opacity: 0;
+  transform: translateY(20px) rotate(45deg) scale(0.5);
+  pointer-events: none;
+}
+
+[data-theme="light"] .icon-moon {
+  opacity: 1;
+  transform: translateY(0) rotate(0deg) scale(1);
+  color: #3b82f6;
+}
 
 /* Views */
 .view {
@@ -1194,4 +1223,135 @@ dialog.modal[open] {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Celestial Theme Transition Overlay (Sunrise / Sunset / Moonrise / Moonset) */
+.celestial-overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 120;
+  opacity: 0;
+}
+
+.celestial-overlay.active {
+  opacity: 1;
+}
+
+.celestial-stage {
+  position: relative;
+  width: 150px;
+  height: 110px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 24px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+.celestial-horizon {
+  position: absolute;
+  bottom: 22px;
+  left: 18px;
+  right: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+}
+
+.celestial-body {
+  position: absolute;
+  bottom: 24px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+
+.celestial-body svg {
+  width: 40px;
+  height: 40px;
+}
+
+.celestial-sun {
+  color: #f59e0b;
+  filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.75));
+}
+
+.celestial-moon {
+  color: #93c5fd;
+  filter: drop-shadow(0 0 14px rgba(147, 197, 253, 0.75));
+}
+
+.celestial-overlay.to-light .celestial-moon {
+  animation: celestial-set 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.celestial-overlay.to-light .celestial-sun {
+  animation: celestial-rise 0.55s 0.16s cubic-bezier(0.34, 1.45, 0.64, 1) forwards;
+}
+
+.celestial-overlay.to-dark .celestial-sun {
+  animation: celestial-set 0.42s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.celestial-overlay.to-dark .celestial-moon {
+  animation: celestial-rise 0.55s 0.16s cubic-bezier(0.34, 1.45, 0.64, 1) forwards;
+}
+
+@keyframes celestial-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-26px, 48px) scale(0.55) rotate(-35deg);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, -18px) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes celestial-set {
+  0% {
+    opacity: 1;
+    transform: translate(0, -18px) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(26px, 48px) scale(0.55) rotate(35deg);
+  }
+}
+
+/* Bottom-Right Developer Credit */
+.app-credit {
+  position: fixed;
+  right: 16px;
+  bottom: 12px;
+  z-index: 25;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  user-select: none;
+}
+
+.app-credit strong {
+  color: var(--text);
+  font-weight: 600;
 }
