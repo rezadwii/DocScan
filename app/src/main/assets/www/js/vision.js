@@ -30,8 +30,8 @@ for (let deg = 62; deg <= 118; deg += 2) {
   V_ANGLES.push({ cos: Math.cos(rad), sin: Math.sin(rad) });
 }
 
-function findBestLine(points, angles, sw, sh, minSupport) {
-  if (points.length < 6) return null;
+function findBestLine(points, angles, sw, sh, minSupport, side) {
+  if (points.length < 5) return null;
   const maxRho = Math.ceil(Math.hypot(sw, sh));
   const rhoStep = 2;
   const numRho = Math.ceil((2 * maxRho) / rhoStep) + 1;
@@ -41,7 +41,7 @@ function findBestLine(points, angles, sw, sh, minSupport) {
   for (let i = 0; i < points.length; i++) {
     const { x, y, w } = points[i];
     for (let t = 0; t < numTheta; t++) {
-      const rho = x * angles[t].sin + y * angles[t].cos; // normal form: x*sin(a) + y*cos(a) = rho for H, or cos/sin
+      const rho = x * angles[t].sin + y * angles[t].cos;
       const rIdx = Math.round((rho + maxRho) / rhoStep);
       if (rIdx >= 0 && rIdx < numRho) {
         acc[t * numRho + rIdx] += w;
@@ -49,26 +49,59 @@ function findBestLine(points, angles, sw, sh, minSupport) {
     }
   }
 
-  let bestScore = 0;
+  let peakScore = 0;
+  for (let i = 0; i < acc.length; i++) {
+    if (acc[i] > peakScore) peakScore = acc[i];
+  }
+  if (peakScore < minSupport) return null;
+
+  const candThresh = peakScore * 0.48;
+  let bestWeighted = -1;
   let bestT = 0;
   let bestR = 0;
+  let bestRawScore = 0;
+
   for (let t = 0; t < numTheta; t++) {
+    const { cos, sin } = angles[t];
     const base = t * numRho;
     for (let r = 0; r < numRho; r++) {
       const s = acc[base + r];
-      if (s > bestScore) {
-        bestScore = s;
+      if (s < candThresh) continue;
+
+      const rho = r * rhoStep - maxRho;
+      let innerFactor = 1;
+      if (side === 'top') {
+        const yc = (rho - sw * 0.5 * sin) / cos;
+        if (yc < 3 || yc > sh * 0.44) continue;
+        innerFactor = 0.62 + 0.38 * (yc / (sh * 0.44));
+      } else if (side === 'bot') {
+        const yc = (rho - sw * 0.5 * sin) / cos;
+        if (yc > sh - 3 || yc < sh * 0.56) continue;
+        innerFactor = 0.62 + 0.38 * ((sh - yc) / (sh * 0.44));
+      } else if (side === 'left') {
+        const xc = (rho - sh * 0.5 * cos) / sin;
+        if (xc < 3 || xc > sw * 0.44) continue;
+        innerFactor = 0.62 + 0.38 * (xc / (sw * 0.44));
+      } else if (side === 'right') {
+        const xc = (rho - sh * 0.5 * cos) / sin;
+        if (xc > sw - 3 || xc < sw * 0.56) continue;
+        innerFactor = 0.62 + 0.38 * ((sw - xc) / (sw * 0.44));
+      }
+
+      const weighted = s * innerFactor;
+      if (weighted > bestWeighted) {
+        bestWeighted = weighted;
         bestT = t;
         bestR = r;
+        bestRawScore = s;
       }
     }
   }
 
-  if (bestScore < minSupport) return null;
+  if (bestWeighted < 0) return null;
   const rho = bestR * rhoStep - maxRho;
   const { cos, sin } = angles[bestT];
-  // Line equation: sin * x + cos * y = rho
-  return { a: sin, b: cos, c: rho, score: bestScore };
+  return { a: sin, b: cos, c: rho, score: bestRawScore };
 }
 
 function intersectLines(l1, l2) {
@@ -80,7 +113,7 @@ function intersectLines(l1, l2) {
   };
 }
 
-function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.14, maxAreaRatio = 0.94) {
+function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.12, maxAreaRatio = 0.94) {
   const ctx = tmp.getContext('2d', { willReadFrequently: true });
   const { data } = ctx.getImageData(0, 0, sw, sh);
 
@@ -102,69 +135,62 @@ function analyzeCornersFromCanvas(tmp, sw, sh, origW, origH, minAreaRatio = 0.14
     }
   }
 
-  // Estimate paper luminance from 75th percentile of center region
-  const cx0 = Math.floor(sw * 0.35);
-  const cx1 = Math.ceil(sw * 0.65);
-  const cy0 = Math.floor(sh * 0.35);
-  const cy1 = Math.ceil(sh * 0.65);
-  const centerSamples = [];
-  for (let y = cy0; y < cy1; y += 2) {
-    for (let x = cx0; x < cx1; x += 2) {
-      centerSamples.push(blurred[y * sw + x]);
+  const margin = 4;
+  const gxArr = new Float32Array(sw * sh);
+  const gyArr = new Float32Array(sw * sh);
+  let magSum = 0;
+  let magCount = 0;
+
+  for (let y = margin; y < sh - margin; y++) {
+    for (let x = margin; x < sw - margin; x++) {
+      const idx = y * sw + x;
+      const gx =
+        -blurred[idx - sw - 1] + blurred[idx - sw + 1] +
+        -2 * blurred[idx - 1] + 2 * blurred[idx + 1] +
+        -blurred[idx + sw - 1] + blurred[idx + sw + 1];
+      const gy =
+        -blurred[idx - sw - 1] - 2 * blurred[idx - sw] - blurred[idx - sw + 1] +
+        blurred[idx + sw - 1] + 2 * blurred[idx + sw] + blurred[idx + sw + 1];
+      gxArr[idx] = gx;
+      gyArr[idx] = gy;
+      magSum += Math.abs(gx) + Math.abs(gy);
+      magCount++;
     }
   }
-  centerSamples.sort((a, b) => a - b);
-  const paperLum = centerSamples.length
-    ? centerSamples[Math.floor(centerSamples.length * 0.75)]
-    : 180;
 
-  const margin = 5;
-  const stepThresh = 12;
+  const meanMag = magCount > 0 ? magSum / magCount : 40;
+  const edgeThresh = Math.max(24, meanMag * 1.1);
+
   const topPts = [];
   const botPts = [];
   const leftPts = [];
   const rightPts = [];
 
-  // Compute directional step-edge responses (ignores thin dark lines like tile grout & handwriting)
   for (let y = margin; y < sh - margin; y++) {
     for (let x = margin; x < sw - margin; x++) {
       const idx = y * sw + x;
+      const ax = Math.abs(gxArr[idx]);
+      const ay = Math.abs(gyArr[idx]);
+      const mag = ax + ay;
+      if (mag < edgeThresh) continue;
 
-      // Vertical step: above vs below
-      const above = (blurred[(y - 4) * sw + x] + blurred[(y - 3) * sw + x] + blurred[(y - 2) * sw + x]) / 3;
-      const below = (blurred[(y + 2) * sw + x] + blurred[(y + 3) * sw + x] + blurred[(y + 4) * sw + x]) / 3;
-      const diffV = below - above;
-
-      if (diffV > stepThresh && y < sh * 0.72) {
-        const paperBonus = below >= paperLum - 22 ? 3.0 : 0.2;
-        topPts.push({ x, y, w: Math.min(45, diffV) * paperBonus });
-      } else if (-diffV > stepThresh && y > sh * 0.28) {
-        const paperBonus = above >= paperLum - 22 ? 3.0 : 0.2;
-        botPts.push({ x, y, w: Math.min(45, -diffV) * paperBonus });
-      }
-
-      // Horizontal step: left vs right
-      const left = (blurred[idx - 4] + blurred[idx - 3] + blurred[idx - 2]) / 3;
-      const right = (blurred[idx + 2] + blurred[idx + 3] + blurred[idx + 4]) / 3;
-      const diffH = right - left;
-
-      if (diffH > stepThresh && x < sw * 0.72) {
-        const paperBonus = right >= paperLum - 22 ? 3.0 : 0.2;
-        leftPts.push({ x, y, w: Math.min(45, diffH) * paperBonus });
-      } else if (-diffH > stepThresh && x > sw * 0.28) {
-        const paperBonus = left >= paperLum - 22 ? 3.0 : 0.2;
-        rightPts.push({ x, y, w: Math.min(45, -diffH) * paperBonus });
+      if (ay > ax * 1.1) {
+        if (y < sh * 0.46) topPts.push({ x, y, w: 1 });
+        else if (y > sh * 0.54) botPts.push({ x, y, w: 1 });
+      } else if (ax > ay * 1.1) {
+        if (x < sw * 0.46) leftPts.push({ x, y, w: 1 });
+        else if (x > sw * 0.54) rightPts.push({ x, y, w: 1 });
       }
     }
   }
 
-  const minSupportH = sw * 28;
-  const minSupportV = sh * 28;
+  const minSupportH = sw * 0.22;
+  const minSupportV = sh * 0.22;
 
-  const topLine = findBestLine(topPts, H_ANGLES, sw, sh, minSupportH);
-  const botLine = findBestLine(botPts, H_ANGLES, sw, sh, minSupportH);
-  const leftLine = findBestLine(leftPts, V_ANGLES, sw, sh, minSupportV);
-  const rightLine = findBestLine(rightPts, V_ANGLES, sw, sh, minSupportV);
+  const topLine = findBestLine(topPts, H_ANGLES, sw, sh, minSupportH, 'top');
+  const botLine = findBestLine(botPts, H_ANGLES, sw, sh, minSupportH, 'bot');
+  const leftLine = findBestLine(leftPts, V_ANGLES, sw, sh, minSupportV, 'left');
+  const rightLine = findBestLine(rightPts, V_ANGLES, sw, sh, minSupportV, 'right');
 
   if (!topLine || !botLine || !leftLine || !rightLine) return null;
 
